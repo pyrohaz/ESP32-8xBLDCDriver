@@ -1,0 +1,17 @@
+menu "Motor controller webserver"
+
+    config WEBSERVER_WIFI_SSID
+        string "Wi-Fi network name (SSID)"
+        default ""
+        help
+            Name of the Wi-Fi network to connect to. An empty SSID disables
+            the webserver until a network is configured.
+
+    config WEBSERVER_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Password for a WPA2 or WPA3 network. Leave empty for an open network.
+            This value is stored in the local sdkconfig and the firmware image.
+
+endmenu

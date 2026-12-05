@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>8-axis motor control</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      background: #07111f;
+      color: #e5edf7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 15% 0%, #123c68 0, transparent 32rem),
+        #07111f;
+    }
+    main { max-width: 1480px; margin: auto; padding: 28px 18px 60px; }
+    header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.6rem); letter-spacing: -.05em; }
+    .subtle { color: #8ea6be; }
+    .status { font-weight: 700; color: #67e8a7; white-space: nowrap; }
+    .status.error { color: #fb7185; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid #27415c;
+    }
+    .tab-button {
+      border: 0;
+      border-bottom: 3px solid transparent;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      color: #8ea6be;
+    }
+    .tab-button.active {
+      border-color: #38bdf8;
+      background: #102238;
+      color: #e5edf7;
+    }
+    .tab-panel[hidden] { display: none; }
+    .mode-control {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .speed-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .speed-control input { width: 110px; }
+    .mode-button {
+      min-width: 150px;
+      background: #9f1239;
+      border-color: #fb7185;
+    }
+    .mode-button.web { background: #075985; border-color: #38bdf8; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 16px;
+    }
+    .cycle-card {
+      margin-bottom: 16px;
+      background: linear-gradient(155deg, #132235cc, #0b1624f5);
+      border: 1px solid #27415c;
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 24px 70px #0004;
+    }
+    .cycle-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      color: #b8c8d9;
+      font-size: .8rem;
+    }
+    .legend span::before {
+      content: "";
+      display: inline-block;
+      width: 18px;
+      height: 3px;
+      margin-right: 6px;
+      vertical-align: middle;
+      background: var(--series-color);
+    }
+    #cycle-chart {
+      display: block;
+      width: 100%;
+      height: 280px;
+      border-radius: 10px;
+      background: #07111f99;
+    }
+    .cycle-status { color: #8ea6be; font-size: .8rem; }
+    .zero-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 12px;
+    }
+    .zero-controls input { width: 120px; }
+    .zero-button { background: #7c2d12; border-color: #fb923c; }
+    .zero-stop-button { background: #881337; border-color: #fb7185; }
+    .device {
+      background: linear-gradient(155deg, #132235cc, #0b1624f5);
+      border: 1px solid #27415c;
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 24px 70px #0004;
+    }
+    .device-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #27415c;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+    h2 { margin: 0; font-size: 1.2rem; }
+    .online { color: #67e8a7; font-size: .78rem; font-weight: 800; }
+    .online.offline { color: #fda4af; }
+    .section-title {
+      margin: 18px 0 8px;
+      color: #7dd3fc;
+      font-size: .72rem;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+      font-weight: 800;
+    }
+    .telemetry {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .metric {
+      min-height: 72px;
+      padding: 10px;
+      background: #07111f99;
+      border: 1px solid #1c344a;
+      border-radius: 10px;
+    }
+    .metric label { display: block; color: #8ea6be; font-size: .74rem; }
+    .metric strong { display: block; margin-top: 8px; font-size: 1.2rem; }
+    .control {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 100px auto;
+      gap: 8px;
+      align-items: center;
+      margin: 9px 0;
+    }
+    .control label small {
+      display: block;
+      color: #8ea6be;
+      margin-top: 3px;
+    }
+    input {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid #31506c;
+      border-radius: 8px;
+      background: #07111f;
+      color: inherit;
+      padding: 9px;
+      font: inherit;
+    }
+    input:focus { outline: 2px solid #38bdf8; border-color: transparent; }
+    button {
+      border: 1px solid #0ea5e9;
+      border-radius: 8px;
+      background: #075985;
+      color: white;
+      padding: 9px 11px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #0369a1; }
+    button:disabled { cursor: wait; opacity: .55; }
+    .note { color: #8ea6be; font-size: .78rem; line-height: 1.5; margin: 8px 0 0; }
+    .gait-grid {
+      display: grid;
+      grid-template-columns: minmax(290px, 1.1fr) minmax(270px, .9fr);
+      gap: 16px;
+    }
+    .gait-card {
+      background: linear-gradient(155deg, #132235cc, #0b1624f5);
+      border: 1px solid #27415c;
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 24px 70px #0004;
+    }
+    .gait-field {
+      display: grid;
+      grid-template-columns: minmax(150px, 1fr) 170px 75px;
+      gap: 10px;
+      align-items: center;
+      margin: 14px 0;
+    }
+    .gait-field output {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .gait-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 20px;
+    }
+    .gait-start { min-width: 160px; background: #166534; border-color: #4ade80; }
+    .gait-start.running { background: #9f1239; border-color: #fb7185; }
+    .gait-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+      margin-top: 14px;
+    }
+    .gait-metrics .metric { min-height: 88px; }
+    #gait-status { min-height: 44px; margin-top: 16px; color: #8ea6be; }
+    #gait-status.error { color: #fb7185; }
+    #gait-status.warning { color: #facc15; }
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      max-width: min(420px, calc(100vw - 36px));
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #14532d;
+      box-shadow: 0 14px 45px #0007;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: .2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { background: #881337; }
+    @media (max-width: 620px) {
+      header { align-items: flex-start; flex-direction: column; }
+      main { padding-top: 20px; }
+      .gait-grid { grid-template-columns: 1fr; }
+      .gait-field { grid-template-columns: 1fr 70px; }
+      .gait-field input { grid-column: 1 / -1; grid-row: 2; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Motor bus</h1>
+      <div class="subtle">Devices 1 through 8 · 16-bit RS485 control</div>
+      <div class="mode-control">
+        <button id="mode-toggle" class="mode-button web" type="button">WEB CONTROL</button>
+        <span class="subtle" id="mode-help">Web controls are active; the periodic program function is paused.</span>
+      </div>
+      <div class="speed-control">
+        <label for="program-dir">Program dir</label>
+        <input id="program-dir" type="number" min="-32767" max="32767" step="1" value="200">
+        <button id="program-dir-apply" type="button">Apply</button>
+        <span class="subtle">counts per 25 ms; sign sets direction</span>
+      </div>
+      <div class="zero-controls">
+        <button id="zero-button" class="zero-button" type="button">ZERO AT HARD STOPS</button>
+        <button id="zero-stop-button" class="zero-stop-button" type="button" disabled>STOP ZEROING</button>
+        <label for="settle-ms">Stable for</label>
+        <input id="settle-ms" type="number" min="500" max="10000" step="100" value="2000">
+        <span class="subtle">ms</span>
+        <span id="zero-status" class="subtle"></span>
+      </div>
+    </div>
+    <div id="connection" class="status">CONNECTING</div>
+  </header>
+  <nav class="tabs" aria-label="Control sections">
+    <button class="tab-button active" id="manual-tab" type="button">Motor controls</button>
+    <button class="tab-button" id="gait-tab" type="button">Single-leg gait</button>
+  </nav>
+  <div class="tab-panel" id="manual-panel">
+  <section class="cycle-card">
+    <div class="cycle-head">
+      <div>
+        <h2>One program cycle</h2>
+        <div id="cycle-status" class="cycle-status">Switch to program control to capture a cycle.</div>
+      </div>
+      <div class="legend" aria-label="Graph legend">
+        <span style="--series-color:#f8fafc">Command</span>
+        <span style="--series-color:#38bdf8">Motor 7</span>
+        <span style="--series-color:#a78bfa">Motor 8</span>
+      </div>
+    </div>
+    <canvas id="cycle-chart" aria-label="Command and measured motor positions over one program cycle"></canvas>
+  </section>
+  <section id="devices" class="grid"></section>
+  <p class="note">Wire addresses are 0x01 through 0x17 in two-byte steps because each value occupies two byte registers. Temperature is °C × 100; motor current and current limit are mA. Current-limit gains are Q8 values. Telemetry remains at its last successful value when a read fails.</p>
+  </div>
+  <div class="tab-panel" id="gait-panel" hidden>
+    <div class="gait-grid">
+      <section class="gait-card">
+        <h2>Default gait profile</h2>
+        <p class="note">Devices 7 and 8 form one mirrored five-bar leg. The proximal links are 60 mm, distal links are 175 mm, and the actuators are 138 mm apart.</p>
+        <div class="gait-field">
+          <label for="gait-lift">Lift height</label>
+          <input id="gait-lift" type="range" min="0" max="60" step="1" value="15">
+          <output for="gait-lift">15 mm</output>
+        </div>
+        <div class="gait-field">
+          <label for="gait-swing">Swing length</label>
+          <input id="gait-swing" type="range" min="0" max="150" step="1" value="30">
+          <output for="gait-swing">30 mm</output>
+        </div>
+        <div class="gait-field">
+          <label for="gait-stance-fraction">Stance fraction</label>
+          <input id="gait-stance-fraction" type="range" min="0.10" max="0.85" step="0.01" value="0.65">
+          <output for="gait-stance-fraction">65%</output>
+        </div>
+        <div class="gait-field">
+          <label for="gait-frequency">Cycle frequency</label>
+          <input id="gait-frequency" type="range" min="0.10" max="3" step="0.05" value="0.8">
+          <output for="gait-frequency">0.80 Hz</output>
+        </div>
+        <div class="gait-field">
+          <label for="gait-reach">Stance reach</label>
+          <input id="gait-reach" type="range" min="150" max="210" step="1" value="180">
+          <output for="gait-reach">180 mm</output>
+        </div>
+        <div class="gait-actions">
+          <button id="gait-toggle" class="gait-start" type="button">Start gait</button>
+          <span class="subtle">Motor 7 = left · motor 8 = right</span>
+        </div>
+        <div id="gait-status" role="status">Checking gait motors…</div>
+      </section>
+      <section class="gait-card">
+        <h2>Live kinematics</h2>
+        <div class="gait-metrics">
+          <div class="metric">
+            <label>Cycle phase</label>
+            <strong id="gait-phase">—</strong>
+          </div>
+          <div class="metric">
+            <label>Requested foot</label>
+            <strong id="gait-target">—</strong>
+          </div>
+          <div class="metric">
+            <label>Left actuator</label>
+            <strong id="gait-left-angle">—</strong>
+          </div>
+          <div class="metric">
+            <label>Right actuator</label>
+            <strong id="gait-right-angle">—</strong>
+          </div>
+        </div>
+        <p class="note">Angles are measured from the outward-facing zero pose. The motor command is generated on the ESP32 at 20 Hz.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<div id="toast" class="toast"></div>
+<script>
+  const fields = [
+    {key: "control", reg: 1, label: "Enable / direction", min: 0, max: 3, hint: "bit 0 enable · bit 1 invert"},
+    {key: "setpoint", reg: 3, label: "Position setpoint", min: 0, max: 65535, hint: "continuously written"},
+    {key: "p_gain", reg: 5, label: "PID P gain", min: -32768, max: 32767, hint: "signed Q8"},
+    {key: "i_gain", reg: 7, label: "PID I gain", min: -32768, max: 32767, hint: "signed Q8"},
+    {key: "d_gain", reg: 9, label: "PID D gain", min: -32768, max: 32767, hint: "signed Q8"},
+    {key: "current_limit", reg: 19, label: "Current limit", min: 0, max: 65535, hint: "mA · default 2000"},
+    {key: "current_limit_p_gain", reg: 21, label: "Current-limit P gain", min: 0, max: 32767, hint: "Q8 · default 1024"},
+    {key: "current_limit_i_gain", reg: 23, label: "Current-limit I gain", min: 0, max: 32767, hint: "Q8 · default 16"}
+  ];
+  const reads = [
+    {key: "position", label: "Position", bit: 1, format: value => value + " counts"},
+    {key: "temperature", label: "Temperature", bit: 2, format: value => (value / 100).toFixed(2) + " °C"},
+    {key: "thermistor", label: "Thermistor", bit: 4, format: value => value + " ADC"},
+    {key: "current", label: "Motor current", bit: 8, format: value => value + " mA"}
+  ];
+  const connection = document.getElementById("connection");
+  const devicesRoot = document.getElementById("devices");
+  const toast = document.getElementById("toast");
+  const cycleChart = document.getElementById("cycle-chart");
+  const cycleStatus = document.getElementById("cycle-status");
+  const programDirInput = document.getElementById("program-dir");
+  const programDirApply = document.getElementById("program-dir-apply");
+  const zeroButton = document.getElementById("zero-button");
+  const zeroStopButton = document.getElementById("zero-stop-button");
+  const settleInput = document.getElementById("settle-ms");
+  const zeroStatus = document.getElementById("zero-status");
+  const gaitToggle = document.getElementById("gait-toggle");
+  const gaitStatus = document.getElementById("gait-status");
+  const gaitFields = [
+    {id: "gait-lift", parameter: "lift_mm", label: value => `${value.toFixed(0)} mm`},
+    {id: "gait-swing", parameter: "swing_length_mm", label: value => `${value.toFixed(0)} mm`},
+    {id: "gait-stance-fraction", parameter: "stance_fraction", label: value => `${(value * 100).toFixed(0)}%`},
+    {id: "gait-frequency", parameter: "frequency_hz", label: value => `${value.toFixed(2)} Hz`},
+    {id: "gait-reach", parameter: "stance_reach_mm", label: value => `${value.toFixed(0)} mm`}
+  ];
+  let toastTimer;
+  let gaitUpdateTimer;
+
+  function createDevice(id) {
+    const card = document.createElement("article");
+    card.className = "device";
+    card.dataset.device = id;
+    card.innerHTML = `
+      <div class="device-head">
+        <h2>Device ${id}</h2>
+        <span class="online offline" data-online>WAITING</span>
+      </div>
+      <div class="section-title">Telemetry</div>
+      <div class="telemetry">
+        ${reads.map(read => `
+          <div class="metric">
+            <label>${read.label}</label>
+            <strong data-read="${read.key}">—</strong>
+          </div>`).join("")}
+        <div class="metric">
+          <label>Stored nominal zero</label>
+          <strong data-zero>NOT SET</strong>
+        </div>
+      </div>
+      <div class="section-title">Writable registers</div>
+      ${fields.map(field => `
+        <div class="control">
+          <label>${field.label}<small>0x${field.reg.toString(16).padStart(2, "0").toUpperCase()} · ${field.hint}</small></label>
+          <input data-field="${field.key}" type="number" min="${field.min}" max="${field.max}" step="1">
+          <button data-write="${field.reg}" type="button">Write</button>
+        </div>`).join("")}
+      <div class="section-title">Zero-relative controls</div>
+      <div class="control">
+        <label>Relative position<small>signed counts from stored nominal zero</small></label>
+        <input data-relative-position type="number" min="-2368" max="1727" step="1">
+        <button data-write-relative type="button">Write</button>
+      </div>
+      <div class="metric">
+        <label>Current relative position</label>
+        <strong data-relative-read>—</strong>
+      </div>`;
+
+    card.querySelectorAll("[data-write]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const field = fields.find(item => item.reg === Number(button.dataset.write));
+        const input = card.querySelector(`[data-field="${field.key}"]`);
+        const value = Number(input.value);
+        if (!Number.isInteger(value) || value < field.min || value > field.max) {
+          notify(`Device ${id}: ${field.label} is outside its range`, true);
+          input.focus();
+          return;
+        }
+        await writeRegister(id, field.reg, value, button, input);
+      });
+    });
+    card.querySelectorAll("[data-field]").forEach(input => {
+      input.addEventListener("input", () => input.dataset.dirty = "1");
+    });
+    const relativeInput = card.querySelector("[data-relative-position]");
+    relativeInput.addEventListener("input", () => relativeInput.dataset.dirty = "1");
+    card.querySelector("[data-write-relative]").addEventListener("click", async event => {
+      const value = Number(relativeInput.value);
+      if (!Number.isInteger(value) || value < -2368 || value > 1727) {
+        notify(`Device ${id}: relative position is outside its range`, true);
+        relativeInput.focus();
+        return;
+      }
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const response = await fetch("/api/relative-position", {
+          method: "POST",
+          headers: {"Content-Type": "application/x-www-form-urlencoded"},
+          body: new URLSearchParams({device: id, position: value})
+        });
+        if (!response.ok) throw new Error(await response.text());
+        const result = await response.json();
+        relativeInput.dataset.dirty = "0";
+        notify(`Device ${id}: relative target ${value} -> raw ${result.raw_position}`);
+      } catch (error) {
+        notify(`Relative position failed: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    return card;
+  }
+
+  for (let id = 1; id <= 8; id++) {
+    devicesRoot.appendChild(createDevice(id));
+  }
+
+  function notify(message, isError = false) {
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.className = "toast show" + (isError ? " error" : "");
+    toastTimer = setTimeout(() => toast.className = "toast", 2600);
+  }
+
+  async function writeRegister(device, reg, value, button, input) {
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/write", {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: new URLSearchParams({device, register: reg, value})
+      });
+      if (!response.ok) throw new Error(await response.text());
+      notify(`Device ${device} register 0x${reg.toString(16).padStart(2, "0").toUpperCase()} queued`);
+      input.dataset.dirty = "0";
+      input.value = value;
+    } catch (error) {
+      notify(`Write failed: ${error.message}`, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function renderDevice(device) {
+    const card = devicesRoot.querySelector(`[data-device="${device.id}"]`);
+    fields.forEach(field => {
+      const input = card.querySelector(`[data-field="${field.key}"]`);
+      if (document.activeElement !== input && input.dataset.dirty !== "1") {
+        input.value = device[field.key];
+      }
+    });
+    reads.forEach(read => {
+      const element = card.querySelector(`[data-read="${read.key}"]`);
+      element.textContent = device.valid & read.bit ? read.format(device[read.key]) : "—";
+    });
+    const online = card.querySelector("[data-online]");
+    online.textContent = device.last_ok ? "RESPONDING" : "NO RESPONSE";
+    online.className = "online" + (device.last_ok ? "" : " offline");
+    card.querySelector("[data-zero]").textContent =
+      device.zero_valid ? device.zero_position + " counts" : "NOT SET";
+    card.querySelector("[data-relative-read]").textContent =
+      device.zero_valid && (device.valid & 1)
+        ? device.relative_position + " counts"
+        : "—";
+    card.dataset.zeroValid = device.zero_valid ? "1" : "0";
+  }
+
+  function renderMode(webControl, zeroActive = false, gaitActive = false) {
+    const toggle = document.getElementById("mode-toggle");
+    const help = document.getElementById("mode-help");
+    toggle.textContent = webControl ? "WEB CONTROL" : "PROGRAM CONTROL";
+    toggle.className = "mode-button" + (webControl ? " web" : "");
+    help.textContent = webControl
+      ? "Web controls are active; the periodic program function is paused."
+      : "Program control is active; web writes are disabled.";
+    toggle.dataset.webControl = webControl ? "1" : "0";
+    toggle.disabled = zeroActive || gaitActive;
+    devicesRoot.querySelectorAll("button[data-write], input[data-field]")
+      .forEach(control => {
+        const device = Number(control.closest("[data-device]").dataset.device);
+        const gaitOwnsMotor = gaitActive && (device === 7 || device === 8);
+        control.disabled = !webControl || zeroActive || gaitOwnsMotor;
+      });
+    devicesRoot.querySelectorAll("button[data-write-relative], input[data-relative-position]")
+      .forEach(control => {
+        const card = control.closest("[data-device]");
+        const gaitOwnsMotor = gaitActive &&
+          (Number(card.dataset.device) === 7 || Number(card.dataset.device) === 8);
+        control.disabled = !webControl || zeroActive || gaitOwnsMotor ||
+          card.dataset.zeroValid !== "1";
+      });
+    zeroButton.disabled = !webControl || zeroActive || gaitActive;
+    zeroStopButton.disabled = !zeroActive;
+    settleInput.disabled = !webControl || zeroActive || gaitActive;
+    programDirInput.disabled = webControl || zeroActive;
+    programDirApply.disabled = webControl || zeroActive;
+  }
+
+  function renderZero(zeroing) {
+    zeroStatus.textContent = zeroing.active
+      ? `Zeroing: ${zeroing.status}`
+      : (zeroing.status === "failed"
+        ? `Zeroing failed: ${zeroing.error}`
+        : (zeroing.status === "complete"
+          ? "All responding encoder zeros stored"
+          : (zeroing.status === "cancelled" ? "Zeroing stopped safely" : "")));
+  }
+
+  programDirInput.addEventListener("input", () => {
+    programDirInput.dataset.dirty = "1";
+  });
+  programDirApply.addEventListener("click", async () => {
+    const dir = Number(programDirInput.value);
+    if (!Number.isInteger(dir) || dir < -32767 || dir > 32767) {
+      notify("Program dir must be between -32767 and 32767", true);
+      programDirInput.focus();
+      return;
+    }
+    programDirApply.disabled = true;
+    try {
+      const response = await fetch("/api/program-dir", {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: new URLSearchParams({dir})
+      });
+      if (!response.ok) throw new Error(await response.text());
+      programDirInput.dataset.dirty = "0";
+      notify(`Program dir set to ${dir}`);
+    } catch (error) {
+      notify(`Program dir update failed: ${error.message}`, true);
+    } finally {
+      programDirApply.disabled = false;
+    }
+  });
+
+  function renderCycleChart(cycle) {
+    const samples = cycle.samples || [];
+    if (!cycle.started) {
+      cycleStatus.textContent = "Waiting for a dir rising edge.";
+    } else if (cycle.capturing) {
+      cycleStatus.textContent =
+        `Capturing ${cycle.sample_count} / 256 samples`;
+    } else {
+      cycleStatus.textContent =
+        "Captured 256 samples · waiting for the next dir rising edge";
+    }
+
+    const bounds = cycleChart.getBoundingClientRect();
+    const ratio = window.devicePixelRatio || 1;
+    cycleChart.width = Math.max(1, Math.round(bounds.width * ratio));
+    cycleChart.height = Math.max(1, Math.round(bounds.height * ratio));
+    const context = cycleChart.getContext("2d");
+    context.scale(ratio, ratio);
+    const width = bounds.width;
+    const height = bounds.height;
+    const margin = {left: 52, right: 18, top: 18, bottom: 34};
+    const plotWidth = width - margin.left - margin.right;
+    const plotHeight = height - margin.top - margin.bottom;
+    context.clearRect(0, 0, width, height);
+
+    const values = samples.flatMap(sample =>
+      [sample.command, sample.position7, sample.position8]
+        .filter(value => value !== null));
+    let minimum = values.length ? Math.min(...values) : 0;
+    let maximum = values.length ? Math.max(...values) : 4000;
+    const padding = Math.max(20, (maximum - minimum) * .08);
+    minimum -= padding;
+    maximum += padding;
+    if (maximum <= minimum) maximum = minimum + 1;
+    const captureWidth = 255;
+
+    context.font = "12px system-ui";
+    context.lineWidth = 1;
+    context.strokeStyle = "#27415c";
+    context.fillStyle = "#8ea6be";
+    for (let index = 0; index <= 4; index++) {
+      const y = margin.top + plotHeight * index / 4;
+      const value = maximum - (maximum - minimum) * index / 4;
+      context.beginPath();
+      context.moveTo(margin.left, y);
+      context.lineTo(width - margin.right, y);
+      context.stroke();
+      context.textAlign = "right";
+      context.fillText(Math.round(value), margin.left - 8, y + 4);
+    }
+    context.textAlign = "center";
+    context.fillText("0", margin.left, height - 10);
+    context.fillText("255", width - margin.right, height - 10);
+
+    const series = [
+      {key: "command", color: "#f8fafc"},
+      {key: "position7", color: "#38bdf8"},
+      {key: "position8", color: "#a78bfa"}
+    ];
+    for (const item of series) {
+      context.beginPath();
+      let penDown = false;
+      for (let index = 0; index < samples.length; index++) {
+        const sample = samples[index];
+        if (sample[item.key] === null) {
+          penDown = false;
+          continue;
+        }
+        const x = margin.left + index / captureWidth * plotWidth;
+        const y = margin.top +
+          (maximum - sample[item.key]) / (maximum - minimum) * plotHeight;
+        if (penDown) context.lineTo(x, y);
+        else context.moveTo(x, y);
+        penDown = true;
+      }
+      context.strokeStyle = item.color;
+      context.lineWidth = item.key === "command" ? 2 : 1.5;
+      context.stroke();
+    }
+  }
+
+  for (const tab of ["manual", "gait"]) {
+    document.getElementById(`${tab}-tab`).addEventListener("click", () => {
+      for (const name of ["manual", "gait"]) {
+        const active = name === tab;
+        document.getElementById(`${name}-tab`).classList.toggle("active", active);
+        document.getElementById(`${name}-panel`).hidden = !active;
+      }
+    });
+  }
+
+  function renderGait(gait) {
+    gaitFields.forEach(field => {
+      const input = document.getElementById(field.id);
+      const serverValue = Number(gait[field.parameter]);
+      if (input.dataset.dirty &&
+          Math.abs(Number(input.value) - serverValue) <= 0.001) {
+        delete input.dataset.dirty;
+      }
+      if (document.activeElement !== input && !input.dataset.dirty) {
+        input.value = gait[field.parameter];
+      }
+      input.nextElementSibling.textContent = field.label(Number(input.value));
+      input.disabled = false;
+    });
+    gaitToggle.textContent = gait.running ? "Stop gait" : "Start gait";
+    gaitToggle.className = "gait-start" + (gait.running ? " running" : "");
+    gaitToggle.disabled = !gait.running && !gait.ready;
+    document.getElementById("gait-phase").textContent =
+      `${(gait.phase * 100).toFixed(0)}%`;
+    document.getElementById("gait-target").textContent =
+      `${gait.reached_x_mm.toFixed(1)}, ${gait.reached_y_mm.toFixed(1)} mm`;
+    document.getElementById("gait-left-angle").textContent =
+      `${gait.left_angle_deg.toFixed(1)}°`;
+    document.getElementById("gait-right-angle").textContent =
+      `${gait.right_angle_deg.toFixed(1)}°`;
+    if (gait.error) {
+      gaitStatus.textContent = gait.error;
+      gaitStatus.className = "error";
+    } else if (!gait.ready) {
+      gaitStatus.textContent =
+        "Gait needs web control, stored zeros, and responding motors 7 and 8.";
+      gaitStatus.className = "warning";
+    } else if (gait.workspace_limited) {
+      gaitStatus.textContent =
+        "Running with targets projected to the edge of the linkage workspace.";
+      gaitStatus.className = "warning";
+    } else {
+      gaitStatus.textContent = gait.running
+        ? (gait.ramping
+          ? "Ramping from the current positions to the gait start over 1 second…"
+          : "Running · inverse-kinematics setpoints are updating at 20 Hz.")
+        : "Ready · the selected profile begins from the start of the cycle.";
+      gaitStatus.className = "";
+    }
+  }
+
+  document.getElementById("mode-toggle").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    const next = button.dataset.webControl !== "1" ? 1 : 0;
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/mode", {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: new URLSearchParams({web_control: next})
+      });
+      if (!response.ok) throw new Error(await response.text());
+      const data = await response.json();
+      renderMode(Boolean(data.web_control));
+      notify(data.web_control ? "Web control enabled" : "Program control enabled");
+    } catch (error) {
+      notify(`Mode change failed: ${error.message}`, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  zeroButton.addEventListener("click", async () => {
+    const settleMs = Number(settleInput.value);
+    if (!Number.isInteger(settleMs) || settleMs < 500 || settleMs > 10000) {
+      notify("Stable time must be between 500 and 10000 ms", true);
+      settleInput.focus();
+      return;
+    }
+    if (!confirm("Move every responding motor toward its hard stop at 400 mA and store a new zero?")) {
+      return;
+    }
+    zeroButton.disabled = true;
+    try {
+      const response = await fetch("/api/zero", {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: new URLSearchParams({settle_ms: settleMs})
+      });
+      if (!response.ok) throw new Error(await response.text());
+      notify("Encoder zeroing started");
+    } catch (error) {
+      notify(`Zeroing failed: ${error.message}`, true);
+      zeroButton.disabled = false;
+    }
+  });
+
+  zeroStopButton.addEventListener("click", async () => {
+    zeroStopButton.disabled = true;
+    try {
+      const response = await fetch("/api/zero-stop", {
+        method: "POST"
+      });
+      if (!response.ok) throw new Error(await response.text());
+      notify("Stopping encoder zeroing");
+    } catch (error) {
+      notify(`Could not stop zeroing: ${error.message}`, true);
+    }
+  });
+
+  gaitFields.forEach(field => {
+    const input = document.getElementById(field.id);
+    input.addEventListener("input", () => {
+      input.nextElementSibling.textContent = field.label(Number(input.value));
+      input.dataset.dirty = "1";
+      clearTimeout(gaitUpdateTimer);
+      gaitUpdateTimer = setTimeout(updateGaitParameters, 120);
+    });
+  });
+
+  async function updateGaitParameters() {
+    const parameters = new URLSearchParams({action: "update"});
+    gaitFields.forEach(field => {
+      parameters.set(field.parameter, document.getElementById(field.id).value);
+    });
+    try {
+      const response = await fetch("/api/gait-control", {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: parameters
+      });
+      if (!response.ok) throw new Error(await response.text());
+    } catch (error) {
+      notify(`Gait parameter update failed: ${error.message}`, true);
+    }
+  }
+
+  gaitToggle.addEventListener("click", async () => {
+    gaitToggle.disabled = true;
+    try {
+      const parameters = new URLSearchParams();
+      const action = gaitToggle.classList.contains("running") ? "stop" : "start";
+      parameters.set("action", action);
+      gaitFields.forEach(field => {
+        parameters.set(field.parameter, document.getElementById(field.id).value);
+      });
+      const response = await fetch("/api/gait-control", {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: parameters
+      });
+      if (!response.ok) throw new Error(await response.text());
+      notify(action === "start" ? "Single-leg gait started" : "Single-leg gait stopped");
+    } catch (error) {
+      notify(`Gait command failed: ${error.message}`, true);
+    }
+  });
+
+  async function refresh() {
+    try {
+      const [devicesResponse, cycleResponse, gaitResponse] = await Promise.all([
+        fetch("/api/devices", {cache: "no-store"}),
+        fetch("/api/position-capture", {cache: "no-store"}),
+        fetch("/api/gait", {cache: "no-store"})
+      ]);
+      if (!devicesResponse.ok) throw new Error(devicesResponse.statusText);
+      if (!cycleResponse.ok) throw new Error(cycleResponse.statusText);
+      if (!gaitResponse.ok) throw new Error(gaitResponse.statusText);
+      const data = await devicesResponse.json();
+      const gait = await gaitResponse.json();
+      data.devices.forEach(renderDevice);
+      renderMode(Boolean(data.web_control), Boolean(data.zeroing.active),
+                 Boolean(gait.running));
+      renderGait(gait);
+      renderZero(data.zeroing);
+      if (document.activeElement !== programDirInput &&
+          programDirInput.dataset.dirty !== "1") {
+        programDirInput.value = data.program_dir;
+      }
+      renderCycleChart(await cycleResponse.json());
+      connection.textContent = "BUS ACTIVE";
+      connection.className = "status";
+    } catch (error) {
+      connection.textContent = "CONNECTION LOST";
+      connection.className = "status error";
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 500);
+</script>
+</body>
+</html>
